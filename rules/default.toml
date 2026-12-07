@@ -1,0 +1,138 @@
+# trustmeter — scoring rules
+#
+# Everything that turns observations into numbers lives here, so the
+# rating is deterministic, explainable and tunable. Copy this file
+# (`trustmeter --print-rules > my-rules.toml`), edit it, and pass `--rules my-rules.toml`.
+#
+# Finding score: 0.0–10.0, mapped to severity with the CVSS v3 bands:
+#   Critical ≥ 9.0 · High ≥ 7.0 · Medium ≥ 4.0 · Low > 0 · Info = 0
+
+# ── Known vulnerabilities (rule `vulnerable_software`) ────────────────────
+# Per CVE: start from the CVSS base score (NVD), then
+#   - listed in CISA KEV        → raised to at least `kev_floor`
+#   - public exploit (Exploit-DB) → + `exploit_bonus`
+#   - EPSS ≥ `epss_threshold`   → + `epss_bonus`
+#   - score ≥ `exposure_min_score` and public (NVD) for ≥ `exposure_days`
+#     at scan time → + `exposure_bonus` (a serious flaw left unpatched)
+# capped at 10. A product's finding takes the highest CVE score.
+[vuln]
+kev_floor = 9.0
+exploit_bonus = 1.0
+epss_threshold = 0.5
+epss_bonus = 0.5
+exposure_min_score = 7.0
+exposure_days = 180
+exposure_bonus = 1.0
+unknown_cvss = 5.0     # CVEs without a CVSS score yet
+
+# ── Overall grade ─────────────────────────────────────────────────────────
+# score = 100 − Σ category penalties.
+# Penalty of a finding = severity_penalty × confidence_weight.
+# Inside a category, findings are sorted by penalty and the n-th one counts
+# 1/n (diminishing returns), and the category total is capped.
+[grade]
+kev_max_grade = "D"    # an actively exploited CVE caps the grade at this letter
+
+[grade.bands]          # minimum score for each letter; below D → F
+A = 90.0
+B = 80.0
+C = 70.0
+D = 60.0
+
+[grade.severity_penalty]
+critical = 20.0
+high = 10.0
+medium = 4.0
+low = 1.0
+info = 0.0
+
+[grade.confidence_weight]
+confirmed = 1.0
+likely = 0.85
+version_match = 0.6
+unverified = 0.5
+
+[grade.category_cap]
+vulnerabilities = 40.0
+network_exposure = 30.0
+tls = 15.0
+email_security = 15.0
+dns_domain = 15.0
+web_security = 10.0
+reputation = 25.0
+context = 0.0
+
+# ── Fixed scores of configuration findings ────────────────────────────────
+[scores]
+# Vulnerabilities
+end_of_life_software = 7.5
+compromised_host = 10.0
+# Network exposure
+exposed_smb = 9.0
+exposed_rdp = 8.5
+exposed_vnc = 8.5
+exposed_telnet = 8.0
+exposed_ftp = 5.0
+exposed_database = 8.0
+exposed_container_api = 9.5
+exposed_winrm = 7.5
+exposed_ldap = 6.5
+exposed_message_broker = 7.0
+exposed_file_share = 8.0
+exposed_snmp = 6.5
+exposed_ssh = 0.0
+exposed_admin_interface = 6.0
+exposed_git_repository = 9.0
+exposed_env_file = 9.5
+exposed_server_status = 5.0
+directory_listing = 4.0
+# TLS
+tls_cert_expired = 7.0
+tls_cert_expiring_soon = 4.0
+tls_cert_self_signed = 5.5
+tls_cert_untrusted = 5.5
+tls_cert_name_mismatch = 5.0
+tls_weak_key = 5.0
+tls_weak_signature = 5.0
+tls_legacy_protocol = 5.0
+tls_ssl_protocol = 7.5
+tls_weak_ciphers = 4.5
+# Email
+spf_missing = 6.0
+spf_permissive = 8.0
+spf_neutral = 4.5
+spf_multiple_records = 5.0
+spf_too_many_lookups = 4.0
+dmarc_missing = 6.5
+dmarc_policy_none = 5.0
+dmarc_partial_coverage = 3.0
+dmarc_no_reporting = 2.0
+dkim_not_found = 3.0
+dkim_weak_key = 4.0
+mta_sts_missing = 2.0
+tls_rpt_missing = 1.0
+# DNS & domain
+dnssec_missing = 3.0
+caa_missing = 2.0
+nameserver_redundancy = 3.5
+zone_transfer_allowed = 7.0
+dangling_cname = 5.0
+subdomain_takeover = 9.0
+domain_expiring_soon = 7.0
+domain_transfer_lock_missing = 3.0
+wildcard_dns = 0.0
+# Web
+https_not_enforced = 5.0
+hsts_missing = 3.0
+csp_missing = 2.0
+clickjacking_protection_missing = 2.5
+content_type_options_missing = 1.0
+insecure_cookie = 2.5
+version_disclosure = 2.0
+security_txt_missing = 1.5
+# Reputation
+ip_blocklisted = 6.0
+domain_blocklisted = 8.0
+# Context (informational)
+hosting_outside_eea = 0.0
+shared_hosting = 0.0
