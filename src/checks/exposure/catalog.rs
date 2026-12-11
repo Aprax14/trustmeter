@@ -209,6 +209,7 @@ mod tests {
             name: name.map(str::to_string),
             product: product.map(str::to_string),
             version: None,
+            extrainfo: None,
             cpes: Vec::new(),
             tls: false,
             source,

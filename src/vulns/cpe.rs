@@ -95,6 +95,8 @@ pub struct BannerProduct {
     /// Lower-case, e.g. "werkzeug", "microsoft-iis".
     pub name: String,
     pub version: String,
+    /// Version as written, with any package suffix: "8.1.2-1ubuntu2.14".
+    pub token: String,
 }
 
 /// Every `Name/1.2.3` or `Name(1.2.3)` in a `Server` / `X-Powered-By` value,
@@ -102,7 +104,7 @@ pub struct BannerProduct {
 /// Which official product a name means is decided by `data/product_map.json`.
 pub fn banner_products(value: &str) -> Vec<BannerProduct> {
     static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"([A-Za-z][A-Za-z0-9._+-]*)[/(]v?(\d+(?:\.\d+)+[a-z]?\d*)")
+        Regex::new(r"([A-Za-z][A-Za-z0-9._+-]*)[/(]v?(\d+(?:\.\d+)+[a-z]?\d*)(-[0-9A-Za-z.+~-]*)?")
             .expect("valid regex")
     });
     TOKEN
@@ -110,6 +112,7 @@ pub fn banner_products(value: &str) -> Vec<BannerProduct> {
         .map(|c| BannerProduct {
             name: c[1].to_ascii_lowercase(),
             version: c[2].to_string(),
+            token: format!("{}{}", &c[2], c.get(3).map_or("", |m| m.as_str())),
         })
         .collect()
 }
@@ -155,6 +158,12 @@ mod tests {
         );
         assert_eq!(names("Werkzeug/2.0.1 Python/3.9.2").len(), 2);
         assert_eq!(names("OpenSSL/1.0.2k-fips")[0].1, "1.0.2k");
+        let php = banner_products("PHP/8.1.2-1ubuntu2.14");
+        assert_eq!(
+            (php[0].version.as_str(), php[0].token.as_str()),
+            ("8.1.2", "8.1.2-1ubuntu2.14")
+        );
+        assert_eq!(banner_products("Apache/2.4.52 (Ubuntu)")[0].token, "2.4.52");
         assert!(names("nginx").is_empty());
         assert!(names("cloudflare").is_empty());
     }

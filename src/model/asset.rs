@@ -103,6 +103,9 @@ pub struct Service {
     pub name: Option<String>,
     pub product: Option<String>,
     pub version: Option<String>,
+    /// nmap's extra information, e.g. "(Ubuntu)", "protocol 2.0".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extrainfo: Option<String>,
     pub cpes: Vec<String>,
     pub tls: bool,
     pub source: ServiceSource,

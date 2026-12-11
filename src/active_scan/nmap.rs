@@ -128,6 +128,7 @@ fn convert_port(port: xml::Port) -> Service {
         name: svc.as_ref().and_then(|s| s.name.clone()),
         product: svc.as_ref().and_then(|s| s.product.clone()),
         version: svc.as_ref().and_then(|s| s.version.clone()),
+        extrainfo: svc.as_ref().and_then(|s| s.extrainfo.clone()),
         cpes: svc.map(|s| s.cpes).unwrap_or_default(),
         tls,
         source: ServiceSource::Nmap,

@@ -69,6 +69,7 @@ pub fn services_from_intel(rec: &IpRecord) -> Vec<Service> {
             name: None,
             product: None,
             version: None,
+            extrainfo: None,
             cpes: Vec::new(),
             tls: false,
             source: ServiceSource::InternetDb,

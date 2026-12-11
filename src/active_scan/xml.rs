@@ -56,6 +56,8 @@ pub struct ServiceEl {
     pub product: Option<String>,
     #[serde(rename = "@version")]
     pub version: Option<String>,
+    #[serde(rename = "@extrainfo")]
+    pub extrainfo: Option<String>,
     #[serde(rename = "@tunnel")]
     pub tunnel: Option<String>,
     #[serde(rename = "cpe", default)]
