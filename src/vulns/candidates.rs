@@ -163,16 +163,10 @@ pub async fn collect(
 /// Split each InternetDB candidate (CVEs per IP) into one per product the
 /// CVEs name among those Shodan saw on the IP, so they are grouped and
 /// checked against distribution data like nmap's and the banners' products.
-/// The distribution evidence comes from nmap on the same IP and product
-/// (it shows the package revision), else from Shodan's OS CPE.
 pub fn split_internetdb(
     candidates: Vec<Candidate>,
     records: &HashMap<String, CveRecord>,
 ) -> Vec<Candidate> {
-    let seen: Vec<(String, Cpe, DistroEvidence)> = candidates
-        .iter()
-        .filter_map(|c| Some((c.asset.clone(), c.product.clone()?, c.distro.clone()?)))
-        .collect();
     let mut out = Vec::new();
     for cand in candidates {
         if cand.origin != VulnOrigin::InternetDb || cand.product.is_some() {
@@ -188,28 +182,70 @@ pub fn split_internetdb(
             by_product.entry(product).or_default().push(id.clone());
         }
         for (product, cve_ids) in by_product {
-            let distro = product.as_ref().filter(|p| p.part == "a").and_then(|p| {
-                let upstream = p.version.as_deref()?;
-                seen.iter()
-                    .find(|(asset, c, _)| *asset == cand.asset && c == p)
-                    .map(|(_, _, ev)| ev.clone())
-                    .or_else(|| {
-                        cand.known_products
-                            .iter()
-                            .find_map(|os| evidence::from_os_cpe(os, upstream))
-                    })
-            });
             out.push(Candidate {
                 asset: cand.asset.clone(),
                 origin: cand.origin,
                 product,
                 known_products: cand.known_products.clone(),
                 cve_ids,
-                distro,
+                distro: None,
             });
         }
     }
     out
+}
+
+/// One package seen several times on an IP (nmap on two ports, Shodan)
+/// often shows its distribution in only one banner: `Apache/2.4.52
+/// (Ubuntu)` on 443, `Apache/2.4.52` on 80. Every sighting of the same
+/// product and version on the same asset takes the best evidence found
+/// (with the package revision if any banner shows it), else the
+/// distribution of Shodan's OS CPE for the IP.
+pub fn share_distro_evidence(mut candidates: Vec<Candidate>) -> Vec<Candidate> {
+    let mut best: HashMap<(String, Cpe), DistroEvidence> = HashMap::new();
+    let mut os: HashMap<String, Vec<Cpe>> = HashMap::new();
+    for c in &candidates {
+        if c.origin == VulnOrigin::InternetDb {
+            os.entry(c.asset.clone())
+                .or_default()
+                .extend(c.known_products.iter().filter(|k| k.part == "o").cloned());
+        }
+        let (Some(p), Some(ev)) = (&c.product, &c.distro) else {
+            continue;
+        };
+        let slot = best
+            .entry((c.asset.clone(), p.clone()))
+            .or_insert_with(|| ev.clone());
+        if slot.revision.is_none() && ev.revision.is_some() {
+            *slot = ev.clone();
+        }
+    }
+    for c in &mut candidates {
+        let Some(p) = c.product.as_ref().filter(|p| p.part == "a") else {
+            continue;
+        };
+        let Some(upstream) = p.version.as_deref() else {
+            continue;
+        };
+        if let Some(b) = best.get(&(c.asset.clone(), p.clone())) {
+            let better = match &c.distro {
+                None => true,
+                Some(own) => {
+                    own.revision.is_none() && b.revision.is_some() && own.distro == b.distro
+                }
+            };
+            if better {
+                c.distro = Some(b.clone());
+            }
+        } else if c.distro.is_none() {
+            c.distro = os
+                .get(&c.asset)
+                .into_iter()
+                .flatten()
+                .find_map(|o| evidence::from_os_cpe(o, upstream));
+        }
+    }
+    candidates
 }
 
 /// Pick the detected product (with version) that the CVE lists as affected.
@@ -236,14 +272,8 @@ fn upstream_cpe(mut c: Cpe, ev: &Option<DistroEvidence>) -> Cpe {
     c
 }
 
-/// Exact version first; fall back to the base version (e.g. OpenSSH 8.9p1 → 8.9).
 async fn lookup_cpe(nvd: &NvdClient<'_>, c: &Cpe) -> anyhow::Result<Vec<String>> {
-    let mut records = nvd.cves_for_cpe(c).await?;
-    if records.is_empty()
-        && let Some(base) = c.base_version()
-    {
-        records = nvd.cves_for_cpe(&base).await?;
-    }
+    let records = nvd.cves_for_cpe(c).await?;
     Ok(records.into_iter().map(|r| r.id).collect())
 }
 
@@ -296,7 +326,7 @@ mod tests {
             record("CVE-X", "other:thing"),
         ]
         .into();
-        let out = split_internetdb(vec![shodan, nmap], &records);
+        let out = share_distro_evidence(split_internetdb(vec![shodan, nmap], &records));
         let find = |id: &str| {
             out.iter()
                 .find(|c| c.origin == VulnOrigin::InternetDb && c.cve_ids.contains(&id.to_string()))

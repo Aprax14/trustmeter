@@ -5,6 +5,8 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use crate::vulns::vercmp::verrevcmp;
+
 /// Equality follows dpkg ordering: "1.0-00" equals "1.0-0".
 #[derive(Debug, Clone)]
 pub struct DebVersion {
@@ -83,59 +85,6 @@ impl fmt::Display for DebVersion {
         }
         Ok(())
     }
-}
-
-/// Weight of a non-digit character: `~` sorts before everything, even the
-/// end of the string; letters sort before other characters.
-fn order(c: u8) -> i32 {
-    match c {
-        b'~' => -1,
-        0 => 0,
-        c if c.is_ascii_digit() => 0,
-        c if c.is_ascii_alphabetic() => c as i32,
-        c => c as i32 + 256,
-    }
-}
-
-fn verrevcmp(a: &str, b: &str) -> Ordering {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    let at = |i: usize| a.get(i).copied().unwrap_or(0);
-    let bt = |j: usize| b.get(j).copied().unwrap_or(0);
-    let (mut i, mut j) = (0, 0);
-    while i < a.len() || j < b.len() {
-        while (at(i) != 0 && !at(i).is_ascii_digit()) || (bt(j) != 0 && !bt(j).is_ascii_digit()) {
-            let (ac, bc) = (order(at(i)), order(bt(j)));
-            if ac != bc {
-                return ac.cmp(&bc);
-            }
-            i += 1;
-            j += 1;
-        }
-        while at(i) == b'0' {
-            i += 1;
-        }
-        while bt(j) == b'0' {
-            j += 1;
-        }
-        let mut first_diff = Ordering::Equal;
-        while at(i).is_ascii_digit() && bt(j).is_ascii_digit() {
-            if first_diff == Ordering::Equal {
-                first_diff = at(i).cmp(&bt(j));
-            }
-            i += 1;
-            j += 1;
-        }
-        if at(i).is_ascii_digit() {
-            return Ordering::Greater;
-        }
-        if bt(j).is_ascii_digit() {
-            return Ordering::Less;
-        }
-        if first_diff != Ordering::Equal {
-            return first_diff;
-        }
-    }
-    Ordering::Equal
 }
 
 #[cfg(test)]

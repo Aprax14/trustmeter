@@ -18,6 +18,7 @@ mod nvd;
 mod product_map;
 mod product_resolver;
 mod records;
+mod vercmp;
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -84,7 +85,8 @@ pub async fn assess(
         rec.kev = kev.get(id).cloned();
         rec.epss = epss.get(id).copied();
     }
-    let candidates = candidates::split_internetdb(candidates, &records);
+    let candidates =
+        candidates::share_distro_evidence(candidates::split_internetdb(candidates, &records));
     let assessments = distro::assess(ctx, &candidates, &records, scanned_at).await;
     let exploits = match exploitdb::load(&ctx.settings.exploitdb_path) {
         Ok(idx) => {

@@ -60,19 +60,6 @@ impl Cpe {
             )
         })
     }
-
-    /// Same version without a trailing patch suffix (OpenSSH "8.9p1" → "8.9"),
-    /// used as a fallback when NVD knows no exact match.
-    pub fn base_version(&self) -> Option<Cpe> {
-        static SUFFIX: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"^(\d+(?:\.\d+)*)[a-z]+\d*$").expect("valid regex"));
-        let v = self.version.as_deref()?;
-        let base = SUFFIX.captures(v)?.get(1)?.as_str().to_string();
-        Some(Cpe {
-            version: Some(base),
-            ..self.clone()
-        })
-    }
 }
 
 impl fmt::Display for Cpe {
@@ -125,7 +112,6 @@ mod tests {
     fn parses_both_formats() {
         let a = Cpe::parse("cpe:/a:openbsd:openssh:8.9p1").unwrap();
         assert_eq!(a.match_string().unwrap(), "cpe:2.3:a:openbsd:openssh:8.9p1");
-        assert_eq!(a.base_version().unwrap().version.as_deref(), Some("8.9"));
         let b = Cpe::parse("cpe:2.3:a:apache:http_server:2.4.52:*:*:*:*:*:*:*").unwrap();
         assert_eq!(b.vendor_product(), "apache:http_server");
         assert!(Cpe::parse("cpe:/a:php:php").unwrap().version.is_none());

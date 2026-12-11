@@ -51,3 +51,25 @@ pub struct ScanContext {
     pub settings: Settings,
     pub coverage: Coverage,
 }
+
+#[cfg(test)]
+impl ScanContext {
+    /// Passive context with real network clients and no disk cache, for
+    /// the tests marked `#[ignore = "network"]`.
+    pub fn for_network_tests() -> ScanContext {
+        ScanContext {
+            mode: ScanMode::Passive,
+            http: crate::net::HttpClients::new().unwrap(),
+            dns: crate::dns::DnsClient::system().unwrap(),
+            cache: crate::net::DiskCache::new(false),
+            keys: ApiKeys::default(),
+            settings: Settings {
+                max_hosts: 1,
+                concurrency: 1,
+                nmap_ports: None,
+                exploitdb_path: Default::default(),
+            },
+            coverage: Coverage::default(),
+        }
+    }
+}

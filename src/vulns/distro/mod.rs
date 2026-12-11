@@ -385,11 +385,7 @@ fn record_coverage(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::{ApiKeys, ScanMode, Settings};
-    use crate::dns::DnsClient;
-    use crate::model::Coverage;
     use crate::model::vuln::{DistroStatus, NoFixReason, VulnOrigin};
-    use crate::net::{DiskCache, HttpClients};
     use crate::vulns::cpe::Cpe;
 
     fn candidate(cpe: Cpe, text: &str, context: &str, cves: &[&str]) -> Candidate {
@@ -408,20 +404,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "network"]
     async fn real_distribution_data() {
-        let ctx = ScanContext {
-            mode: ScanMode::Passive,
-            http: HttpClients::new().unwrap(),
-            dns: DnsClient::system().unwrap(),
-            cache: DiskCache::new(false),
-            keys: ApiKeys::default(),
-            settings: Settings {
-                max_hosts: 1,
-                concurrency: 1,
-                nmap_ports: None,
-                exploitdb_path: Default::default(),
-            },
-            coverage: Coverage::default(),
-        };
+        let ctx = ScanContext::for_network_tests();
         let ssh = Cpe::new("openbsd", "openssh", "8.9p1");
         let cands = vec![
             candidate(
