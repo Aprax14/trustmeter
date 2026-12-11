@@ -98,11 +98,19 @@ pub fn judge(
     let status = if relevant.is_empty() {
         let after_eol = published.is_some_and(|p| utc_date(p) > data.release.supported_until);
         let recent = published.is_none_or(|p| days_between(p, at) < TRIAGE_DAYS);
+        // Canonical keeps triaging LTS releases for Ubuntu Pro after free
+        // support ends: a CVE missing from the Pro data too was judged not
+        // to affect the package, not left behind.
+        let pro_triaged = eol && !data.pro.is_empty();
         if eol && fixed_in_pro {
             DistroStatus::NoFix {
                 reason: NoFixReason::OnlyInUbuntuPro,
             }
-        } else if eol && after_eol {
+        } else if pro_triaged && !pro.is_empty() {
+            DistroStatus::NoFix {
+                reason: NoFixReason::NotYetFixed,
+            }
+        } else if eol && after_eol && !pro_triaged {
             DistroStatus::NoFix {
                 reason: NoFixReason::EndOfLife,
             }
@@ -393,17 +401,34 @@ mod tests {
             judge("CVE-PRO", &d, &esm, true, None, now()).status,
             DistroStatus::Patched { .. }
         ));
-        // Not listed, published after support ended: nobody fixes it.
+        // Listed in Ubuntu Pro without a fix: open.
+        d.pro.push(adv("CVE-PRO-OPEN", None, None));
+        assert_eq!(
+            status(&d, "CVE-PRO-OPEN", &inst),
+            DistroStatus::NoFix {
+                reason: NoFixReason::NotYetFixed
+            }
+        );
+        // Published after free support ended, missing from the free and the
+        // Pro data alike (regreSSHion on 18.04/20.04, older than 8.5p1):
+        // Ubuntu Pro still triages the release, so it is not listed.
         let late: Timestamp = "2026-01-10T00:00:00Z".parse().unwrap();
+        assert_eq!(
+            judge("CVE-LATE", &d, &inst, false, Some(late), now()).status,
+            DistroStatus::NotListed
+        );
+        assert_eq!(
+            judge("CVE-EARLY", &d, &inst, false, old(), now()).status,
+            DistroStatus::NotListed
+        );
+        // No Pro data (Debian, Ubuntu interim releases): nobody triages
+        // the release any more, so a later CVE gets no fix.
+        d.pro.clear();
         assert_eq!(
             judge("CVE-LATE", &d, &inst, false, Some(late), now()).status,
             DistroStatus::NoFix {
                 reason: NoFixReason::EndOfLife
             }
-        );
-        assert_eq!(
-            judge("CVE-EARLY", &d, &inst, false, old(), now()).status,
-            DistroStatus::NotListed
         );
     }
 

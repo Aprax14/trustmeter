@@ -132,7 +132,8 @@ pub enum DistroStatus {
 pub enum NoFixReason {
     /// The distribution has not released a fix (yet).
     NotYetFixed,
-    /// Published after the release's free security support ended.
+    /// Published after the release's free security support ended, and
+    /// no paid channel (Ubuntu Pro) still triages the release.
     EndOfLife,
     /// Fixed only in Ubuntu Pro (ESM), which this host does not run.
     OnlyInUbuntuPro,

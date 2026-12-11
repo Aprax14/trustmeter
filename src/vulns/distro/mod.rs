@@ -448,9 +448,35 @@ mod tests {
                 "(Ubuntu)",
                 &["CVE-2024-38474"],
             ),
+            candidate(
+                Cpe::new("openbsd", "openssh", "7.6p1"),
+                "7.6p1 Ubuntu 4ubuntu0.5",
+                "",
+                &["CVE-2024-6387", "CVE-2023-38408"],
+            ),
         ];
+        let records: HashMap<String, CveRecord> = [
+            ("CVE-2024-6387", "2024-07-01T13:15:00.000"),
+            ("CVE-2023-38408", "2023-07-20T03:15:00.000"),
+            ("CVE-2016-20012", "2021-09-15T20:15:00.000"),
+            ("CVE-2024-38474", "2024-07-01T19:15:00.000"),
+        ]
+        .into_iter()
+        .map(|(id, published)| {
+            let rec = CveRecord {
+                id: id.into(),
+                description: String::new(),
+                cvss: None,
+                published: Some(published.into()),
+                products: Default::default(),
+                kev: None,
+                epss: None,
+            };
+            (id.to_string(), rec)
+        })
+        .collect();
         let at: Timestamp = "2026-12-10T00:00:00Z".parse().unwrap();
-        let out = assess(&ctx, &cands, &HashMap::new(), at).await;
+        let out = assess(&ctx, &cands, &records, at).await;
         for s in ctx.coverage.snapshot() {
             eprintln!("{}: {}", s.source, s.detail);
         }
@@ -493,5 +519,17 @@ mod tests {
             status(3, "CVE-2024-38474"),
             DistroStatus::ProbablyPatched { .. }
         ));
+        // Ubuntu 18.04, past free support: regreSSHion never affected
+        // 7.6p1 (missing from the free and the Pro data); CVE-2023-38408 is
+        // fixed only in Ubuntu Pro.
+        let bionic = out[4].as_ref().unwrap();
+        assert_eq!(bionic.context.releases, vec!["18.04 LTS"]);
+        assert_eq!(status(4, "CVE-2024-6387"), DistroStatus::NotListed);
+        assert_eq!(
+            status(4, "CVE-2023-38408"),
+            DistroStatus::NoFix {
+                reason: NoFixReason::OnlyInUbuntuPro
+            }
+        );
     }
 }
