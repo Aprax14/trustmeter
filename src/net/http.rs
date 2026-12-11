@@ -77,9 +77,7 @@ pub async fn get_text(
     bearer: Option<&str>,
     extra_headers: &[(&str, &str)],
 ) -> Result<String, HttpError> {
-    let mut attempt = 0;
-    loop {
-        attempt += 1;
+    send_text(url, || {
         let mut req = client.get(url);
         if let Some(token) = bearer {
             req = req.bearer_auth(token);
@@ -87,7 +85,21 @@ pub async fn get_text(
         for (k, v) in extra_headers {
             req = req.header(*k, *v);
         }
-        let result = req.send().await;
+        req
+    })
+    .await
+}
+
+/// Send the request `build` makes, retrying on 429/5xx (honouring
+/// `Retry-After`) and on transport errors.
+async fn send_text(
+    url: &str,
+    build: impl Fn() -> reqwest::RequestBuilder,
+) -> Result<String, HttpError> {
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let result = build().send().await;
         let wait = match result {
             Ok(resp) => {
                 let status = resp.status();
