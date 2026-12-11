@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt;
 
 use jiff::Timestamp;
 use jiff::civil::DateTime;
@@ -79,8 +80,147 @@ impl ExploitRef {
 pub struct EnrichedCve {
     pub cve: CveRecord,
     pub exploits: Vec<ExploitRef>,
+    /// What the Linux distribution that built the package says about this
+    /// CVE, when the banner shows such a package.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distro: Option<DistroVerdict>,
     /// Filled in by the scoring stage.
     pub adjusted_score: f32,
+}
+
+/// Linux distributions whose security data is checked (through OSV.dev).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub enum Distro {
+    Debian,
+    Ubuntu,
+}
+
+impl fmt::Display for Distro {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Distro::Debian => "Debian",
+            Distro::Ubuntu => "Ubuntu",
+        })
+    }
+}
+
+/// Status of one CVE in a distribution package, from the distribution's
+/// security data (OSV.dev).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum DistroStatus {
+    /// The installed package already contains the fix (backported).
+    Patched { fixed_in: String },
+    /// The distribution says its package is not affected.
+    NotAffected,
+    /// A fix exists for this release but the installed package is older.
+    PatchMissing { fixed_in: String },
+    /// No fix installable for this release.
+    NoFix { reason: NoFixReason },
+    /// A fix exists for this release; the installed revision is not shown.
+    ProbablyPatched { fixed_in: String },
+    /// Public for a while, yet the distribution does not list this CVE
+    /// for this release: it usually leaves out CVEs that do not affect
+    /// its package.
+    NotListed,
+    /// Too recent for the distribution to have assessed it.
+    NotYetTriaged,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoFixReason {
+    /// The distribution has not released a fix (yet).
+    NotYetFixed,
+    /// Published after the release's free security support ended.
+    EndOfLife,
+    /// Fixed only in Ubuntu Pro (ESM), which this host does not run.
+    OnlyInUbuntuPro,
+}
+
+impl DistroStatus {
+    /// Which finding the CVE belongs to; `None` when it is resolved.
+    pub fn bucket(&self) -> Option<VulnBucket> {
+        match self {
+            DistroStatus::Patched { .. } | DistroStatus::NotAffected => None,
+            DistroStatus::PatchMissing { .. }
+            | DistroStatus::NoFix { .. }
+            | DistroStatus::NotYetTriaged => Some(VulnBucket::Open),
+            DistroStatus::ProbablyPatched { .. } | DistroStatus::NotListed => {
+                Some(VulnBucket::ProbablyPatched)
+            }
+        }
+    }
+
+    /// How bad the status is, to combine releases when the banner fits
+    /// more than one: the worst wins.
+    pub fn rank(&self) -> u8 {
+        match self {
+            DistroStatus::Patched { .. } | DistroStatus::NotAffected => 0,
+            DistroStatus::NotListed => 1,
+            DistroStatus::ProbablyPatched { .. } => 2,
+            DistroStatus::NotYetTriaged => 3,
+            DistroStatus::PatchMissing { .. } => 4,
+            DistroStatus::NoFix { .. } => 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DistroVerdict {
+    #[serde(flatten)]
+    pub status: DistroStatus,
+    /// The distribution's priority ("negligible", "unimportant", "high"…).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+}
+
+/// Which package of which distribution the banner shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DistroContext {
+    pub distro: Distro,
+    /// Releases the package matches ("22.04 LTS"); several when the banner
+    /// fits more than one.
+    pub releases: Vec<String>,
+    /// Source package ("openssh").
+    pub package: String,
+    /// Full package version, when the banner shows the revision.
+    pub installed: Option<String>,
+    /// Text the distribution was read from.
+    pub seen: String,
+}
+
+impl DistroContext {
+    /// "Ubuntu 22.04 LTS, openssh 1:8.9p1-3ubuntu0.10".
+    pub fn label(&self) -> String {
+        format!(
+            "{} {}, {} {}",
+            self.distro,
+            self.releases.join(" / "),
+            self.package,
+            self.installed
+                .as_deref()
+                .unwrap_or("(package revision not shown)")
+        )
+    }
+}
+
+/// A CVE upstream lists for the version, settled by the distribution data.
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolvedCve {
+    pub id: String,
+    #[serde(flatten)]
+    pub verdict: DistroVerdict,
+}
+
+/// Findings per product: CVEs still open, and CVEs a distribution has
+/// probably fixed (fix published, installed revision unknown).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VulnBucket {
+    #[default]
+    Open,
+    ProbablyPatched,
 }
 
 /// Where the product/version behind a vulnerability group was observed.
@@ -111,6 +251,13 @@ pub struct VulnGroup {
     pub product: String,
     pub origins: BTreeSet<VulnOrigin>,
     pub cves: Vec<EnrichedCve>,
+    pub bucket: VulnBucket,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distro: Option<DistroContext>,
+    /// CVEs listed upstream for this version that the distribution data
+    /// shows as fixed in, or not affecting, the installed package.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub resolved: Vec<ResolvedCve>,
 }
 
 impl VulnGroup {

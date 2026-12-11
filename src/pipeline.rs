@@ -93,7 +93,7 @@ pub async fn run(args: ScanArgs) -> anyhow::Result<()> {
     let (reports, mut findings) = checks::run_all(&ctx, &inv).await;
 
     tracing::info!("[6/7] known vulnerabilities (NVD, CISA KEV, FIRST EPSS, Exploit-DB)");
-    findings.extend(vulns::assess(&ctx, &inv, &reports.web.probes).await);
+    findings.extend(vulns::assess(&ctx, &inv, &reports.web.probes, started_at).await);
     let related_domains = related::from_homepages(&inv, &reports.web.probes);
 
     tracing::info!("[7/7] scoring and writing the report");

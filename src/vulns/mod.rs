@@ -3,10 +3,13 @@
 //! 2. fetch CVE details from NVD (rate-limited, cached), CISA KEV status
 //!    and FIRST EPSS from their official feeds,
 //! 3. add public exploits from Exploit-DB,
-//! 4. group by product into `VulnerableSoftware` findings.
+//! 4. where a banner shows a Debian/Ubuntu package, settle each CVE with
+//!    the distribution's security data (backports, see `distro`),
+//! 5. group by product into `VulnerableSoftware` findings.
 
 mod candidates;
 pub mod cpe;
+mod distro;
 mod epss;
 mod exploitdb;
 mod group;
@@ -18,12 +21,19 @@ mod records;
 
 use std::collections::{BTreeSet, HashMap};
 
+use jiff::Timestamp;
+
 use crate::checks::web::WebProbe;
 use crate::context::ScanContext;
 use crate::model::vuln::EnrichedCve;
 use crate::model::{Finding, Inventory, Outcome};
 
-pub async fn assess(ctx: &ScanContext, inv: &Inventory, web: &[WebProbe]) -> Vec<Finding> {
+pub async fn assess(
+    ctx: &ScanContext,
+    inv: &Inventory,
+    web: &[WebProbe],
+    scanned_at: Timestamp,
+) -> Vec<Finding> {
     let nvd_client = nvd::NvdClient::new(ctx);
     let mut products = product_map::ProductMap::load();
     let (candidates, resolved) =
@@ -74,6 +84,8 @@ pub async fn assess(ctx: &ScanContext, inv: &Inventory, web: &[WebProbe]) -> Vec
         rec.kev = kev.get(id).cloned();
         rec.epss = epss.get(id).copied();
     }
+    let candidates = candidates::split_internetdb(candidates, &records);
+    let assessments = distro::assess(ctx, &candidates, &records, scanned_at).await;
     let exploits = match exploitdb::load(&ctx.settings.exploitdb_path) {
         Ok(idx) => {
             ctx.coverage.record(
@@ -101,6 +113,7 @@ pub async fn assess(ctx: &ScanContext, inv: &Inventory, web: &[WebProbe]) -> Vec
         .map(|(id, cve)| {
             let e = EnrichedCve {
                 exploits: exploits.get(&id).cloned().unwrap_or_default(),
+                distro: None,
                 adjusted_score: 0.0,
                 cve,
             };
@@ -108,7 +121,9 @@ pub async fn assess(ctx: &ScanContext, inv: &Inventory, web: &[WebProbe]) -> Vec
         })
         .collect();
 
-    group::into_findings(&candidates, &enriched)
+    let mut findings = group::into_findings(&candidates, &assessments, &enriched);
+    findings.extend(distro::eol_findings(&candidates, &assessments));
+    findings
 }
 
 /// Coverage entry for product names found in HTTP headers: what was mapped

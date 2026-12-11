@@ -74,6 +74,7 @@ mod tests {
                 epss: None,
             },
             exploits: Vec::new(),
+            distro: None,
             adjusted_score: 0.0,
         }
     }

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode, redirect};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 pub const USER_AGENT: &str = concat!(
@@ -88,6 +89,20 @@ pub async fn get_text(
         req
     })
     .await
+}
+
+/// POST a JSON body and decode a JSON answer, with the retry policy of
+/// [`get_json`].
+pub async fn post_json<B: Serialize + ?Sized, T: DeserializeOwned>(
+    client: &Client,
+    url: &str,
+    body: &B,
+) -> Result<T, HttpError> {
+    let body = send_text(url, || client.post(url).json(body)).await?;
+    serde_json::from_str(&body).map_err(|e| {
+        let preview: String = body.chars().take(200).collect();
+        HttpError::Decode(format!("{e}; body starts with: {preview}"))
+    })
 }
 
 /// Send the request `build` makes, retrying on 429/5xx (honouring

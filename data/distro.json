@@ -1,0 +1,43 @@
+{
+  "about": "Releases checked through OSV.dev and the distribution source package of each product (CPE vendor:product). `supported_until` is the end of free security support: Ubuntu standard support, Debian LTS (dates from endoflife.date, checked 2026-12-10). Package names may use {major} and {minor} of the upstream version.",
+  "releases": [
+    { "distro": "ubuntu", "release": "16.04", "lts": true, "supported_until": "2021-04-02" },
+    { "distro": "ubuntu", "release": "18.04", "lts": true, "supported_until": "2023-05-31" },
+    { "distro": "ubuntu", "release": "20.04", "lts": true, "supported_until": "2025-05-31" },
+    { "distro": "ubuntu", "release": "22.04", "lts": true, "supported_until": "2027-06-01" },
+    { "distro": "ubuntu", "release": "24.04", "lts": true, "supported_until": "2029-05-31" },
+    { "distro": "ubuntu", "release": "24.10", "lts": false, "supported_until": "2025-07-10" },
+    { "distro": "ubuntu", "release": "25.04", "lts": false, "supported_until": "2026-01-17" },
+    { "distro": "ubuntu", "release": "25.10", "lts": false, "supported_until": "2026-07-01" },
+    { "distro": "ubuntu", "release": "26.04", "lts": true, "supported_until": "2031-05-29" },
+    { "distro": "ubuntu", "release": "26.10", "lts": false, "supported_until": "2027-07-15" },
+    { "distro": "debian", "release": "10", "lts": false, "supported_until": "2024-06-30" },
+    { "distro": "debian", "release": "11", "lts": false, "supported_until": "2026-08-31" },
+    { "distro": "debian", "release": "12", "lts": false, "supported_until": "2028-06-30" },
+    { "distro": "debian", "release": "13", "lts": false, "supported_until": "2030-06-30" }
+  ],
+  "packages": {
+    "apache:http_server": ["apache2"],
+    "f5:nginx": ["nginx"],
+    "igor_sysoev:nginx": ["nginx"],
+    "nginx:nginx": ["nginx"],
+    "isc:bind": ["bind9"],
+    "mariadb:mariadb": ["mariadb-{major}.{minor}", "mariadb"],
+    "mysql:mysql": ["mysql-{major}.{minor}"],
+    "oracle:mysql": ["mysql-{major}.{minor}"],
+    "openbsd:openssh": ["openssh"],
+    "openssl:openssl": ["openssl"],
+    "php:php": ["php{major}.{minor}", "php{major}"],
+    "postfix:postfix": ["postfix"],
+    "proftpd:proftpd": ["proftpd-dfsg"],
+    "exim:exim": ["exim4"],
+    "dovecot:dovecot": ["dovecot"],
+    "squid-cache:squid": ["squid"],
+    "haproxy:haproxy": ["haproxy"],
+    "lighttpd:lighttpd": ["lighttpd"],
+    "postgresql:postgresql": ["postgresql-{major}"],
+    "python:python": ["python{major}.{minor}"],
+    "samba:samba": ["samba"],
+    "beasts:vsftpd": ["vsftpd"]
+  }
+}
