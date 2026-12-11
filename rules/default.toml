@@ -25,6 +25,21 @@ exposure_days = 180
 exposure_bonus = 1.0
 unknown_cvss = 5.0     # CVEs without a CVSS score yet
 
+# CVEs of a Debian/Ubuntu package (the banner shows the distribution), as
+# settled by the distribution's security data (OSV.dev):
+#   - fixed in the installed package, or not affecting it → left out
+#   - fix published as a backport to this version, but the banner hides the
+#     package revision ("Apache/2.4.52 (Ubuntu)"), or CVE public for over 30
+#     days and not listed by the distribution for its package → separate
+#     finding, score × `probably_patched_factor`, no KEV floor, no exposure
+#     bonus, no KEV grade cap
+#   - newer CVEs not yet listed by the distribution stay open
+#   - the distribution rates the flaw "negligible" (Ubuntu) or
+#     "unimportant" (Debian) → score × `minor_priority_factor`
+[vuln.distro]
+probably_patched_factor = 0.3
+minor_priority_factor = 0.5
+
 # ── Overall grade ─────────────────────────────────────────────────────────
 # score = 100 − Σ category penalties.
 # Penalty of a finding = severity_penalty × confidence_weight.

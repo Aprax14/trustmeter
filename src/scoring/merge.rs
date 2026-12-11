@@ -47,5 +47,10 @@ fn absorb(into: &mut Finding, other: Finding) {
                 a.cves.push(cve);
             }
         }
+        for r in b.resolved {
+            if !a.resolved.iter().any(|x| x.id == r.id) {
+                a.resolved.push(r);
+            }
+        }
     }
 }

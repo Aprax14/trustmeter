@@ -175,6 +175,13 @@ pub struct DistroVerdict {
     pub priority: Option<String>,
 }
 
+impl DistroVerdict {
+    /// The distribution judges the flaw not worth a security update.
+    pub fn is_minor(&self) -> bool {
+        matches!(self.priority.as_deref(), Some("negligible" | "unimportant"))
+    }
+}
+
 /// Which package of which distribution the banner shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DistroContext {
@@ -263,6 +270,15 @@ pub struct VulnGroup {
 impl VulnGroup {
     pub fn kev_count(&self) -> usize {
         self.cves.iter().filter(|c| c.cve.kev.is_some()).count()
+    }
+
+    /// KEV CVEs that count as open: they rank first and cap the grade.
+    /// Probably-backported ones do not.
+    pub fn open_kev_count(&self) -> usize {
+        match self.bucket {
+            VulnBucket::Open => self.kev_count(),
+            VulnBucket::ProbablyPatched => 0,
+        }
     }
 
     pub fn exploit_count(&self) -> usize {

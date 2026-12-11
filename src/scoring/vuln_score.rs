@@ -3,24 +3,30 @@
 use jiff::Timestamp;
 
 use super::rules::RuleBook;
-use crate::model::vuln::{EnrichedCve, VulnGroup, days_between};
+use crate::model::vuln::{EnrichedCve, VulnBucket, VulnGroup, days_between};
 
 pub fn score_cve(book: &RuleBook, cve: &EnrichedCve, scanned_at: Timestamp) -> f32 {
     let v = &book.vuln;
+    // Fix published by the distribution, installed revision unknown.
+    let probably_patched = cve
+        .distro
+        .as_ref()
+        .is_some_and(|d| d.status.bucket() == Some(VulnBucket::ProbablyPatched));
+    let minor = cve.distro.as_ref().is_some_and(|d| d.is_minor());
     let mut score = cve
         .cve
         .cvss
         .as_ref()
         .map(|c| c.score)
         .unwrap_or(v.unknown_cvss);
-    if cve.cve.kev.is_some() {
+    if cve.cve.kev.is_some() && !probably_patched {
         score = score.max(v.kev_floor);
     }
     let long_exposed = cve
         .cve
         .published_at()
         .is_some_and(|p| days_between(p, scanned_at) >= v.exposure_days);
-    if score >= v.exposure_min_score && long_exposed {
+    if score >= v.exposure_min_score && long_exposed && !probably_patched {
         score += v.exposure_bonus;
     }
     if !cve.exploits.is_empty() {
@@ -29,7 +35,14 @@ pub fn score_cve(book: &RuleBook, cve: &EnrichedCve, scanned_at: Timestamp) -> f
     if cve.cve.epss.is_some_and(|e| e.score >= v.epss_threshold) {
         score += v.epss_bonus;
     }
-    (score.min(10.0) * 10.0).round() / 10.0
+    score = score.min(10.0);
+    if probably_patched {
+        score *= v.distro.probably_patched_factor;
+    }
+    if minor {
+        score *= v.distro.minor_priority_factor;
+    }
+    (score * 10.0).round() / 10.0
 }
 
 /// Score every CVE, sort the group most-dangerous first and return the
@@ -104,6 +117,38 @@ mod tests {
             percentile: 0.99,
         });
         assert_eq!(score(&c), 10.0);
+    }
+
+    #[test]
+    fn distribution_status_lowers_scores() {
+        use crate::model::vuln::{DistroStatus, DistroVerdict, NoFixReason};
+        let book = RuleBook::load(None).unwrap();
+        let mut c = cve(8.1);
+        c.cve.published = Some("2024-07-01T00:00:00.000".into());
+        c.cve.kev = Some(KevInfo {
+            date_added: String::new(),
+            name: String::new(),
+            ransomware: false,
+        });
+        // Open: KEV floor and exposure bonus as usual.
+        assert_eq!(score_cve(&book, &c, scanned()), 10.0);
+        // Probably fixed by a backport: plain CVSS × 0.3, no KEV floor.
+        c.distro = Some(DistroVerdict {
+            status: DistroStatus::ProbablyPatched {
+                fixed_in: "1:8.9p1-3ubuntu0.10".into(),
+            },
+            priority: None,
+        });
+        assert_eq!(score_cve(&book, &c, scanned()), 2.4);
+        // No fix, but the distribution rates it negligible: × 0.5.
+        let mut c = cve(5.4);
+        c.distro = Some(DistroVerdict {
+            status: DistroStatus::NoFix {
+                reason: NoFixReason::NotYetFixed,
+            },
+            priority: Some("negligible".into()),
+        });
+        assert_eq!(score_cve(&book, &c, scanned()), 2.7);
     }
 
     #[test]

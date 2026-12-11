@@ -339,6 +339,7 @@ mod tests {
                 reason: NoFixReason::NotYetFixed
             }
         );
+        assert!(v.is_minor());
     }
 
     #[test]

@@ -29,6 +29,14 @@ pub struct VulnScoring {
     pub exposure_days: i64,
     pub exposure_bonus: f32,
     pub unknown_cvss: f32,
+    pub distro: DistroScoring,
+}
+
+/// Weights for CVEs settled by Linux distribution security data.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DistroScoring {
+    pub probably_patched_factor: f32,
+    pub minor_priority_factor: f32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,6 +113,21 @@ impl RuleBook {
 
     fn parse(text: &str, source: String) -> anyhow::Result<Self> {
         let file: RulesFile = toml::from_str(text).context("invalid rules TOML")?;
+
+        for (name, factor) in [
+            (
+                "probably_patched_factor",
+                file.vuln.distro.probably_patched_factor,
+            ),
+            (
+                "minor_priority_factor",
+                file.vuln.distro.minor_priority_factor,
+            ),
+        ] {
+            if !(0.0..=1.0).contains(&factor) {
+                bail!("[vuln.distro] {name} must be between 0 and 1");
+            }
+        }
 
         let mut scores = HashMap::new();
         for (key, score) in &file.scores {

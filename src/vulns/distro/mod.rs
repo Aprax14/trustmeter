@@ -477,6 +477,7 @@ mod tests {
                 reason: NoFixReason::NotYetFixed
             }
         );
+        assert!(out[1].as_ref().unwrap().verdicts["CVE-2016-20012"].is_minor());
         let debian = out[2].as_ref().unwrap();
         assert_eq!(debian.context.releases, vec!["12"]);
         assert_eq!(

@@ -17,7 +17,7 @@ pub fn rank(findings: &mut [Finding], inv: &Inventory) {
 }
 
 fn compare(a: &Finding, b: &Finding, inv: &Inventory) -> Ordering {
-    let kev = |f: &Finding| f.vuln.as_ref().is_some_and(|v| v.kev_count() > 0);
+    let kev = |f: &Finding| f.vuln.as_ref().is_some_and(|v| v.open_kev_count() > 0);
     let exploit = |f: &Finding| f.vuln.as_ref().is_some_and(|v| v.exploit_count() > 0);
     let epss = |f: &Finding| f.vuln.as_ref().map(|v| v.max_epss()).unwrap_or(0.0);
     let primary = |f: &Finding| f.assets.iter().any(|a| inv.is_primary_asset(a));

@@ -60,7 +60,7 @@ pub fn compute(book: &RuleBook, findings: &[Finding]) -> GradeReport {
     let natural = book.grade_for(score);
     let has_kev = findings
         .iter()
-        .any(|f| f.vuln.as_ref().is_some_and(|v| v.kev_count() > 0));
+        .any(|f| f.vuln.as_ref().is_some_and(|v| v.open_kev_count() > 0));
     let (grade, uncapped_grade) = if has_kev && natural < book.grade.kev_max_grade {
         (book.grade.kev_max_grade, Some(natural))
     } else {
