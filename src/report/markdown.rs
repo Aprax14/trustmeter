@@ -312,9 +312,24 @@ fn details(md: &mut String, r: &ScanResult) {
 }
 
 fn cve_table(md: &mut String, g: &VulnGroup, scanned_at: jiff::Timestamp) {
+    let distro = g.distro.as_ref().map(|d| d.distro);
+    let mut columns = vec![
+        "CVE",
+        "CVSS",
+        "Adjusted",
+        "KEV",
+        "EPSS",
+        "Exploit",
+        "Public for",
+    ];
+    let status_column = distro.map(|d| format!("{d} status"));
+    columns.extend(status_column.as_deref());
+    columns.push("Summary");
     let _ = writeln!(
         md,
-        "| CVE | CVSS | Adjusted | KEV | EPSS | Exploit | Public for | Summary |\n|---|---|---|---|---|---|---|---|"
+        "| {} |\n|{}",
+        columns.join(" | "),
+        "---|".repeat(columns.len())
     );
     for c in g.cves.iter().take(MAX_CVES) {
         let cvss = c
@@ -344,9 +359,21 @@ fn cve_table(md: &mut String, g: &VulnGroup, scanned_at: jiff::Timestamp) {
             .map(|p| format!("{} d", days_between(p, scanned_at)))
             .unwrap_or_default();
         let summary: String = c.cve.description.chars().take(110).collect();
+        let status = match (distro, &c.distro) {
+            (None, _) => String::new(),
+            (Some(_), Some(v)) => format!(
+                " {}{} |",
+                cell(&v.status.label()),
+                v.priority
+                    .as_deref()
+                    .map(|p| format!(" · priority {p}"))
+                    .unwrap_or_default()
+            ),
+            (Some(_), None) => " |".to_string(),
+        };
         let _ = writeln!(
             md,
-            "| [{id}](https://nvd.nist.gov/vuln/detail/{id}) | {cvss} | {:.1} | {kev} | {epss} | {exploit} | {public_for} | {}{} |",
+            "| [{id}](https://nvd.nist.gov/vuln/detail/{id}) | {cvss} | {:.1} | {kev} | {epss} | {exploit} | {public_for} |{status} {}{} |",
             c.adjusted_score,
             cell(&summary),
             if c.cve.description.chars().count() > 110 {
@@ -361,6 +388,33 @@ fn cve_table(md: &mut String, g: &VulnGroup, scanned_at: jiff::Timestamp) {
         let _ = writeln!(md, "\n{} more CVEs in scan.json.", g.cves.len() - MAX_CVES);
     }
     md.push('\n');
+    resolved_list(md, g);
+}
+
+/// CVEs listed upstream that the distribution data settled.
+fn resolved_list(md: &mut String, g: &VulnGroup) {
+    let Some(d) = &g.distro else { return };
+    if g.resolved.is_empty() {
+        return;
+    }
+    let items: Vec<String> = g
+        .resolved
+        .iter()
+        .take(MAX_CVES)
+        .map(|r| format!("{} ({})", r.id, r.verdict.status.label()))
+        .collect();
+    let _ = writeln!(
+        md,
+        "**Fixed by {} backports or not affecting this package ({})**: {}{}\n",
+        d.distro,
+        g.resolved.len(),
+        items.join(", "),
+        if g.resolved.len() > MAX_CVES {
+            ", … more in scan.json"
+        } else {
+            ""
+        }
+    );
 }
 
 fn informational(md: &mut String, r: &ScanResult) {
@@ -583,13 +637,28 @@ fn methodology(md: &mut String, r: &ScanResult) {
          A CISA KEV vulnerability caps the grade (default: D).\n\
          5. **Confidence**: *confirmed* = observed directly; *likely* = strong indicator; *version match* = \
          inferred from a version string (Linux distributions backport fixes, so verify); *unverified* = \
-         weak evidence: third-party data (Shodan) not re-checked, or DKIM not found on common selectors.\n"
+         weak evidence: third-party data (Shodan) not re-checked, or DKIM not found on common selectors.\n\
+         6. **Linux distribution packages.** When a banner shows a Debian or Ubuntu package, or Shodan reports \
+         one of those systems for the IP, each upstream CVE is checked against that distribution's security data \
+         for the release: CVEs fixed in the installed package (backports) are left out; CVEs whose fix is \
+         published but whose installed revision the banner hides, and CVEs public for over 30 days that the \
+         distribution does not list for its package, are reported separately as *probably fixed or not \
+         applicable*, at 0.3 × their score, without the KEV cap; newer unlisted CVEs stay open; CVEs the \
+         distribution rates negligible/unimportant count 0.5 ×. A release past its free security support is \
+         reported as end-of-life software.\n"
     );
     let _ = writeln!(
         md,
         "Numbers above are the built-in defaults; every weight lives in the rules file \
          (`trustmeter --print-rules`). Rules used for this report: {}. Full raw data: `scan.json`.",
         r.grade.rules_source
+    );
+    let _ = writeln!(
+        md,
+        "\nDistribution security data via [OSV.dev](https://osv.dev): Ubuntu Security Notices \
+         (Canonical, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), Debian Security \
+         Tracker (Debian, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Statuses are \
+         reproduced as published, without changes."
     );
 }
 

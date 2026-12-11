@@ -164,6 +164,30 @@ impl DistroStatus {
             DistroStatus::NoFix { .. } => 5,
         }
     }
+
+    pub fn label(&self) -> String {
+        match self {
+            DistroStatus::Patched { fixed_in } => format!("fixed (backport {fixed_in})"),
+            DistroStatus::NotAffected => "not affected".into(),
+            DistroStatus::PatchMissing { fixed_in } => {
+                format!("update missing: fixed in {fixed_in}")
+            }
+            DistroStatus::NoFix {
+                reason: NoFixReason::NotYetFixed,
+            } => "no fix released".into(),
+            DistroStatus::NoFix {
+                reason: NoFixReason::EndOfLife,
+            } => "no fix: release end of life".into(),
+            DistroStatus::NoFix {
+                reason: NoFixReason::OnlyInUbuntuPro,
+            } => "fix only in Ubuntu Pro".into(),
+            DistroStatus::ProbablyPatched { fixed_in } => {
+                format!("probably fixed (backport {fixed_in})")
+            }
+            DistroStatus::NotListed => "not listed by the distribution".into(),
+            DistroStatus::NotYetTriaged => "not yet assessed by the distribution".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

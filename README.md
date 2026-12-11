@@ -17,6 +17,12 @@ observation. Scoring is deterministic, and every weight is in `rules/default.tom
 - **Vulnerabilities**: CVEs of the detected versions (NVD), weighted by active exploitation
   (CISA KEV), exploitation probability (FIRST EPSS), public exploits (Exploit-DB) and how long
   each CVE has been public.
+  When a banner shows a Debian or Ubuntu package (`OpenSSH_8.9p1 Ubuntu-3ubuntu0.10`,
+  `Apache/2.4.52 (Ubuntu)`), or Shodan reports one of those systems for the IP, each CVE is
+  checked against the distribution's security data (OSV.dev): fixes backported to the
+  installed package are taken into account, and CVEs whose fix cannot be confirmed from outside,
+  or that the distribution does not list for its package, are reported separately as
+  *probably fixed or not applicable*.
 - **Exposure**: services that should not face the Internet: remote access, file sharing,
   databases, container APIs, message brokers, LDAP, SNMP, admin consoles. Hosts flagged as
   end-of-life or compromised. Exposed `.git`, `.env` and server-status pages (active).

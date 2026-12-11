@@ -10,3 +10,16 @@ included in this repository) from "can-i-take-over-xyz" by EdOverflow and
 contributors: https://github.com/EdOverflow/can-i-take-over-xyz
 Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
 https://creativecommons.org/licenses/by/4.0/
+
+Linux distribution security data is queried when a scan runs (not included
+in this repository) from OSV.dev (https://osv.dev), and parts of it (CVE
+statuses, fixed package versions, priorities) are reproduced unchanged in
+reports:
+- Ubuntu Security Notices, Canonical Ltd.:
+  https://github.com/canonical/ubuntu-security-notices
+  Licensed under Creative Commons Attribution-ShareAlike 4.0 International
+  (CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/
+- Debian Security Tracker data, converted by OSV.dev:
+  https://security-tracker.debian.org
+  Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+  https://creativecommons.org/licenses/by/4.0/
